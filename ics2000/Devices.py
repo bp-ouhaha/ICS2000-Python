@@ -24,6 +24,66 @@ class Device:
         return self._hub.getlampstatus(self._id)
 
 
+class P1(Device):
+    """KlikAanKlikUit P1 meter with named electricity readings.
+
+    Cumulative meter counters are returned in kWh; live power is in watts.
+    Raw function values remain available for fields not yet mapped.
+    """
+
+    _READING_FIELDS = {
+        0: ("consumed_high_tariff_kwh", 1000),
+        1: ("consumed_low_tariff_kwh", 1000),
+        2: ("produced_high_tariff_kwh", 1000),
+        3: ("produced_low_tariff_kwh", 1000),
+        4: ("power_consumption_w", 1),
+        5: ("power_production_w", 1),
+    }
+
+    def get_raw_readings(self) -> list:
+        """Return the complete decoded function array from the hub."""
+        return self._hub.get_device_check(self._id)
+
+    def get_readings(self, raw_values=None) -> dict:
+        """Return mapped values with descriptive keys and documented units.
+
+        Pass an existing raw snapshot to avoid making a second hub request.
+        """
+        raw = self.get_raw_readings() if raw_values is None else raw_values
+        readings = {}
+        for index, (name, divisor) in self._READING_FIELDS.items():
+            if index < len(raw):
+                readings[name] = raw[index] / divisor
+        return readings
+
+
+class Alarm(Device):
+    """Read-only view of the ICS2000 Alarm Module's observed state."""
+
+    _STATES = {
+        1: "disarmed",
+        2: "arming_sensor_check",
+        3: "walkout_time",
+        4: "armed (inferred; not yet observed)",
+        5: "alarm_triggered (inferred; not yet observed)",
+    }
+
+    def get_raw_readings(self) -> list:
+        """Return the complete decoded function array from the hub."""
+        return self._hub.get_device_check(self._id)
+
+    def get_readings(self, raw_values=None) -> dict:
+        """Return the observed state code and its known interpretation."""
+        raw = self.get_raw_readings() if raw_values is None else raw_values
+        if not raw:
+            return {}
+        code = raw[0]
+        return {
+            "state_code": code,
+            "state": self._STATES.get(code, "unknown"),
+        }
+
+
 class Dimmer(Device):
 
     def dim(self, level):

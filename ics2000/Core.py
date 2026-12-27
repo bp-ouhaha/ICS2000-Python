@@ -66,7 +66,10 @@ class Hub:
                 entityid = decrypted["id"]
 
                 if decrypted["device"] not in devices:
-                    self._devices.append(Device(name, entityid, self))
+                    if "alarm" in name.lower() or "security" in name.lower():
+                        self._devices.append(Alarm(name, entityid, self))
+                    else:
+                        self._devices.append(Device(name, entityid, self))
                 else:
                   dev = DeviceType(decrypted["device"])
                   if   dev == DeviceType.SWITCH:
@@ -77,6 +80,11 @@ class Hub:
                       self._devices.append(Device(name, entityid, self))
                   elif dev == DeviceType.ZIGBEE_SOCKET:
                       self._devices.append(Device(name, entityid, self))
+                  elif dev == DeviceType.ENERGY_MODULE:
+                      if name == "P1 Module":
+                          self._devices.append(P1(name, entityid, self))
+                      else:
+                          self._devices.append(Device(name, entityid, self))
                   #else:
                   #    print("unknown type device, setting up as standard Device...")
                   #    self._devices.append(Device(name, entityid, self))
@@ -85,10 +93,16 @@ class Hub:
                 print("found device type %s (without info)" % decrypted)
                 name = decrypted["name"]
                 entityid = decrypted["id"]
-                if decrypted["device"] in devices:
-                  dev = DeviceType(decrypted["device"])
-                  if dev == DeviceType.ENERGY_MODULE:
-                      self._devices.append(Device(name, entityid, self))
+                if (decrypted["device"] in devices
+                        and DeviceType(decrypted["device"]) == DeviceType.ENERGY_MODULE):
+                    if name == "P1 Module":
+                        self._devices.append(P1(name, entityid, self))
+                    else:
+                        self._devices.append(Device(name, entityid, self))
+                elif "alarm" in name.lower() or "security" in name.lower():
+                    # Some hub modules (including Alarm Module, device 240)
+                    # are not present in DeviceType but have readable status.
+                    self._devices.append(Alarm(name, entityid, self))
 
     def devices(self):
         return self._devices
