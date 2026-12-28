@@ -58,6 +58,7 @@ class Hub:
         self._devices = []
         devices = [item.value for item in DeviceType]
         for device in json.loads(resp.text):
+            smd_info = device.get("smd_info")
             decrypted = json.loads(decrypt(device["data"], self.aes))
             if "module" in decrypted and "info" in decrypted["module"]:
                 decrypted = decrypted["module"]
@@ -85,6 +86,15 @@ class Hub:
                           self._devices.append(P1(name, entityid, self))
                       else:
                           self._devices.append(Device(name, entityid, self))
+                  elif dev in (
+                      DeviceType.ARC_REMOTE,
+                      DeviceType.ARC_CONTACT_SENSOR,
+                      DeviceType.ARC_MOTION_SENSOR,
+                      DeviceType.ARC_SIREN,
+                  ):
+                      self._devices.append(
+                          AlarmAccessory(name, entityid, self, dev.value, smd_info)
+                      )
                   #else:
                   #    print("unknown type device, setting up as standard Device...")
                   #    self._devices.append(Device(name, entityid, self))

@@ -66,17 +66,22 @@ The hub creates an `Alarm` device when a synced module is named Alarm or Securit
 | 1 | `disarmed` | Observed while disarmed |
 | 2 | `arming_sensor_check` | Observed during sensor checking |
 | 3 | `walkout_time` | Observed during walkout time |
-| 4 | `armed (inferred; not yet observed)` | Assumed, not confirmed after walkout |
+| 4 | `armed` | Observed while the app reported armed |
 | 5 | `alarm_triggered (inferred; not yet observed)` | Assumed, not confirmed |
 
 These mappings are preliminary. Unknown codes return `unknown`. The `Alarm` class is read-only: it does not arm, disarm, or otherwise send alarm commands.
 
-Run the diagnostic example with the same environment variables:
+Run the diagnostic example with the same environment variables. It reads the Alarm Module and discovered ARC accessories; `--watch` polls for changes without sending commands:
 
 ```sh
 python3 example_alarm.py
+python3 example_alarm.py --watch --interval 15
 ```
+
+## Alarm accessories
+
+The gateway inventory exposes ARC accessories as separate records: type 16 (remote), 17 (contact sensor), 18 (motion sensor), and 20 (siren). `Hub` now returns these as read-only `AlarmAccessory` objects. `get_readings()` reports the device type and raw function array only; accessory status and battery fields are not mapped. Older inventory responses may include `smd_info` metadata, which is preserved when present.
 
 ## Development notes
 
-The library is heavily work in progress. P1 field mappings were matched against the app's displayed values; alarm codes 4 and 5 are hypotheses. No other function-array fields should be treated as understood yet.
+The library is heavily work in progress. Alarm-module codes 1–4 have been observed in the corresponding app states; code 5 remains a hypothesis. Accessory function arrays and battery fields are still unmapped. Do not rely on raw alarm or accessory values for security-critical decisions.

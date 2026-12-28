@@ -1,7 +1,7 @@
-"""Read and optionally watch the ICS-2000 alarm module's status payload.
+"""Read and optionally watch ICS-2000 Alarm module and accessory status.
 
 Set ICS2000_MAC, ICS2000_EMAIL, and ICS2000_PASSWORD in the environment.
-This example only reads alarm status; it never sends arm/disarm commands.
+This example only reads status; it never sends alarm or accessory commands.
 """
 
 import argparse
@@ -10,6 +10,7 @@ import time
 from datetime import datetime
 
 from ics2000.Core import Hub
+from ics2000.Devices import Alarm, AlarmAccessory
 
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument(
@@ -20,8 +21,8 @@ parser.add_argument(
 parser.add_argument(
     "--interval",
     type=float,
-    default=10,
-    help="seconds between read-only status polls (default: 10)",
+    default=15,
+    help="seconds between read-only status polls (default: 15)",
 )
 args = parser.parse_args()
 if args.interval <= 0:
@@ -34,54 +35,46 @@ hub = Hub(
 )
 
 candidates = [
-    device
-    for device in hub.devices()
-    if any(word in device.name().lower() for word in ("alarm", "security"))
+    device for device in hub.devices() if isinstance(device, (Alarm, AlarmAccessory))
 ]
-
 if not candidates:
-    print("No device named Alarm/Security found. Devices exposed by the hub:")
-    for device in hub.devices():
-        print(f"  {device.name()} (id={device._id})")
+    print("No Alarm Module or recognized ARC alarm accessories found.")
     raise SystemExit(1)
 
 
 def read_status(device):
-    raw = (
-        device.get_raw_readings()
-        if hasattr(device, "get_raw_readings")
-        else hub.get_device_check(device._id)
-    )
-    readings = device.get_readings(raw) if hasattr(device, "get_readings") else {}
-    return raw, readings
+    raw = device.get_raw_readings()
+    return raw, device.get_readings(raw)
 
 
 def report(device, raw, readings):
     timestamp = datetime.now().astimezone().isoformat(timespec="seconds")
     print(f"[{timestamp}] {device.name()} (id={device._id})")
-    if readings:
-        print("  decoded readings:", readings)
-    else:
-        print("  decoded readings unavailable for this device type")
+    if isinstance(device, AlarmAccessory):
+        print(f"  type: {device.device_type} ({device.device_type_name})")
+        print(f"  smd_info: {device.smd_info}")
+    print("  decoded readings:", readings)
     print("  raw function values:", raw)
 
 
-for device in candidates:
-    print(f"Found candidate: {device.name()} (id={device._id})")
-    if not args.watch:
+if not args.watch:
+    for device in candidates:
         raw, readings = read_status(device)
         report(device, raw, readings)
-        continue
-
-    print(f"Watching read-only status every {args.interval:g}s; press Ctrl+C to stop.")
-    previous_raw = None
+else:
+    print(
+        f"Watching {len(candidates)} read-only Alarm/accessory statuses every "
+        f"{args.interval:g}s; press Ctrl+C to stop."
+    )
+    previous_raw = {}
     try:
         while True:
-            raw, readings = read_status(device)
-            current_raw = tuple(raw)
-            if current_raw != previous_raw:
-                report(device, raw, readings)
-                previous_raw = current_raw
+            for device in candidates:
+                raw, readings = read_status(device)
+                current_raw = tuple(raw)
+                if current_raw != previous_raw.get(device._id):
+                    report(device, raw, readings)
+                    previous_raw[device._id] = current_raw
             time.sleep(args.interval)
     except KeyboardInterrupt:
-        print("Stopped. No alarm commands were sent.")
+        print("Stopped. No alarm or accessory commands were sent.")
