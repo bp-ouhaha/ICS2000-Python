@@ -64,7 +64,7 @@ class Alarm(Device):
         1: "disarmed",
         2: "arming_sensor_check",
         3: "walkout_time",
-        4: "armed (inferred; not yet observed)",
+        4: "armed",
         5: "alarm_triggered (inferred; not yet observed)",
     }
 
