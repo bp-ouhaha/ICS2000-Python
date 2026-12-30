@@ -59,7 +59,7 @@ python3 example_p1.py --watch 5
 
 ## Alarm module
 
-The hub creates an `Alarm` device when a synced module is named Alarm or Security. `Alarm.get_readings()` reports `state_code` and `state`; `get_raw_readings()` exposes the complete array. Current observations support:
+The hub creates an `Alarm` device for module type 240 regardless of its name, with name-based discovery as a fallback for older records. `Alarm.get_readings()` reports `state_code` and `state`; `get_raw_readings()` exposes the complete array. Current observations support:
 
 | Code | Interpretation | Evidence |
 |---:|---|---|

@@ -58,11 +58,13 @@ class Hub:
         self._devices = []
         devices = [item.value for item in DeviceType]
         for device in json.loads(resp.text):
-            smd_info = device.get("smd_info")
-            decrypted = json.loads(decrypt(device["data"], self.aes))
-            if "module" in decrypted and "info" in decrypted["module"]:
-                decrypted = decrypted["module"]
-                #print("found device type %s" % decrypted)
+            decrypted = json.loads(decrypt(device["data"], self.aes)).get("module")
+            if not isinstance(decrypted, dict):
+                continue
+            if decrypted.get("device") == DeviceType.ALARM_MODULE.value:
+                self._devices.append(Alarm(decrypted["name"], decrypted["id"], self))
+                continue
+            if "info" in decrypted:
                 name = decrypted["name"]
                 entityid = decrypted["id"]
 
@@ -92,14 +94,16 @@ class Hub:
                       DeviceType.ARC_MOTION_SENSOR,
                       DeviceType.ARC_SIREN,
                   ):
+                      smd_info = decrypted.get("smd_info")
+                      if not isinstance(smd_info, dict):
+                          smd_info = device.get("smd_info")
                       self._devices.append(
-                          AlarmAccessory(name, entityid, self, dev.value, smd_info)
+                          AlarmAccessory(
+                              name, entityid, self, dev.value,
+                              smd_info if isinstance(smd_info, dict) else None,
+                          )
                       )
-                  #else:
-                  #    print("unknown type device, setting up as standard Device...")
-                  #    self._devices.append(Device(name, entityid, self))
-            elif "module" in decrypted and "name" in decrypted["module"]:
-                decrypted = decrypted["module"]
+            elif "name" in decrypted:
                 print("found device type %s (without info)" % decrypted)
                 name = decrypted["name"]
                 entityid = decrypted["id"]
@@ -110,8 +114,7 @@ class Hub:
                     else:
                         self._devices.append(Device(name, entityid, self))
                 elif "alarm" in name.lower() or "security" in name.lower():
-                    # Some hub modules (including Alarm Module, device 240)
-                    # are not present in DeviceType but have readable status.
+                    # Keep name-based discovery as a fallback for older records.
                     self._devices.append(Alarm(name, entityid, self))
 
     def devices(self):
@@ -258,6 +261,7 @@ class DeviceType(enum.Enum):
     SYSTEM_MODULE = 50
     SECURITY_MODULE = 53
     ENERGY_MODULE = 238
+    ALARM_MODULE = 240
     WEATHER_MODULE = 244
 
 

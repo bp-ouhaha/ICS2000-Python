@@ -1,9 +1,9 @@
 import base64
 
-#from Cryptodome.Cipher import AES
-#from Cryptodome.Util.Padding import unpad
-from Crypto.Cipher import AES
-from Crypto.Util.Padding import unpad
+from Cryptodome.Cipher import AES
+from Cryptodome.Util.Padding import unpad
+#from Crypto.Cipher import AES
+#from Crypto.Util.Padding import unpad
 
 encoding = 'utf-8'
 block_size = 16
