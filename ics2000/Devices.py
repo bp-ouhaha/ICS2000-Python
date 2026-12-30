@@ -32,26 +32,29 @@ class P1(Device):
     """
 
     _READING_FIELDS = {
-        0: ("consumed_high_tariff_kwh", 1000),
-        1: ("consumed_low_tariff_kwh", 1000),
-        2: ("produced_high_tariff_kwh", 1000),
-        3: ("produced_low_tariff_kwh", 1000),
+        0: ("consumed_low_tariff_kwh", 1000),
+        1: ("consumed_high_tariff_kwh", 1000),
+        2: ("produced_low_tariff_kwh", 1000),
+        3: ("produced_high_tariff_kwh", 1000),
         4: ("power_consumption_w", 1),
         5: ("power_production_w", 1),
     }
+    _SWAPPED_TARIFF_INDICES = {0: 1, 1: 0, 2: 3, 3: 2}
 
     def get_raw_readings(self) -> list:
         """Return the complete decoded function array from the hub."""
         return self._hub.get_device_check(self._id)
 
-    def get_readings(self, raw_values=None) -> dict:
-        """Return mapped values with descriptive keys and documented units.
+    def get_readings(self, raw_values=None, *, swap_tariffs=False) -> dict:
+        """Return mapped readings, optionally reversing the app's tariff mapping.
 
         Pass an existing raw snapshot to avoid making a second hub request.
         """
         raw = self.get_raw_readings() if raw_values is None else raw_values
         readings = {}
         for index, (name, divisor) in self._READING_FIELDS.items():
+            if swap_tariffs:
+                index = self._SWAPPED_TARIFF_INDICES.get(index, index)
             if index < len(raw):
                 readings[name] = raw[index] / divisor
         return readings
@@ -74,8 +77,10 @@ class Alarm(Device):
         2: "arming_sensor_check",
         3: "walkout_time",
         4: "armed",
-        5: "alarm_triggered (inferred; not yet observed)",
+        5: "arm_error",
+        6: "alarm_triggered",
     }
+    _LIVE_OBSERVED_CODES = {1, 2, 3, 4}
 
     def get_raw_readings(self) -> list:
         """Return the complete decoded function array from the hub."""
@@ -86,21 +91,43 @@ class Alarm(Device):
         raw = self.get_raw_readings() if raw_values is None else raw_values
         if not raw:
             return {}
-        code = raw[0]
+        code = raw[0] if type(raw[0]) is int else None
         return {
             "state_code": code,
             "state": self._STATES.get(code, "unknown"),
+            "observed_live": code in self._LIVE_OBSERVED_CODES,
         }
 
 
 class AlarmAccessory(Device):
-    """Read-only raw status for ARC remotes, contacts, motion sensors, and sirens."""
+    """Read-only status for ARC remotes, contacts, motion sensors, and sirens."""
 
     TYPE_NAMES = {
         16: "ARC remote",
         17: "ARC contact sensor",
         18: "ARC motion sensor",
         20: "ARC siren",
+    }
+
+    # (slot, true value, false value), based on the 5.1.2 app's models.
+    _FIELDS = {
+        16: {"battery_low": (1, 0, 1)},
+        17: {
+            "contact_open": (1, 22, 23),
+            "battery_low": (2, 0, 1),
+            "connected": (3, 1, 0),
+        },
+        18: {
+            "motion": (1, 22, 0),
+            "tamper": (2, 25, 0),
+            "battery_low": (3, 0, 1),
+            "connected": (4, 1, 0),
+        },
+        20: {
+            "tamper": (4, 25, 0),
+            "battery_low": (5, 0, 1),
+            "connected": (6, 1, 0),
+        },
     }
 
     def __init__(self, name, entity_id, hb, device_type, smd_info=None):
@@ -119,16 +146,38 @@ class AlarmAccessory(Device):
         return self.get_raw_readings()
 
     def get_raw_readings(self) -> list:
-        """Return the unmodified function array; accessory slots are not mapped yet."""
+        """Return the unmodified function array from the hub."""
         return self._hub.get_device_check(self._id)
 
+    @staticmethod
+    def _read_flag(raw, field):
+        index, true_value, false_value = field
+        if len(raw) <= index or type(raw[index]) is not int:
+            return None
+        if raw[index] == true_value:
+            return True
+        if raw[index] == false_value:
+            return False
+        return None
+
     def get_readings(self, raw_values=None) -> dict:
+        """Return known status flags, using None for unknown or offline readings."""
         raw = self.get_raw_readings() if raw_values is None else raw_values
-        return {
+        fields = self._FIELDS.get(self.device_type, {})
+        readings = {
             "device_type": self.device_type,
             "device_type_name": self.device_type_name,
             "raw_function_values": raw,
         }
+        connection = fields.get("connected")
+        connected = self._read_flag(raw, connection) if connection is not None else None
+        for name, field in fields.items():
+            readings[name] = (
+                self._read_flag(raw, field)
+                if name == "connected" or connection is None or connected is True
+                else None
+            )
+        return readings
 
 
 class Dimmer(Device):

@@ -10,21 +10,12 @@ import time
 from ics2000.Core import Hub
 
 
-P1_FIELDS = {
-    0: ("Power consumed (high tariff)", "kWh", 1000),
-    1: ("Power consumed (low tariff)", "kWh", 1000),
-    2: ("Power produced (high tariff)", "kWh", 1000),
-    3: ("Power produced (low tariff)", "kWh", 1000),
-    4: ("Realtime power consumption", "W", 1),
-    5: ("Realtime power production", "W", 1),
-}
-
-
-
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--watch", nargs="?", const=10, type=float, metavar="SECONDS",
                         help="poll repeatedly (default interval: 10 seconds)")
+    parser.add_argument("--swap-tariffs", action="store_true",
+                        help="reverse the high and low tariff counters")
     args = parser.parse_args()
 
     hub = Hub(
@@ -42,16 +33,15 @@ def main():
     print(f"P1 module id: {p1._id}")
     while True:
         raw = p1.get_raw_readings()
-        readings = p1.get_readings(raw)
+        readings = p1.get_readings(raw, swap_tariffs=args.swap_tariffs)
         print("\n" + time.strftime("%Y-%m-%d %H:%M:%S %Z"))
         for name, value in readings.items():
             unit = "kWh" if name.endswith("_kwh") else "W"
             decimals = 3 if unit == "kWh" else 0
             print(f"  {name}: {value:.{decimals}f} {unit}")
         print("Unmapped raw values:")
-        for index, value in enumerate(raw):
-            if index not in P1_FIELDS:
-                print(f"  [{index:02d}] {value}")
+        for index, value in enumerate(raw[6:], start=6):
+            print(f"  [{index:02d}] {value}")
         if args.watch is None:
             break
         time.sleep(args.watch)

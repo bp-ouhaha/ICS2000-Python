@@ -47,14 +47,14 @@ The hub creates a `P1` device for the P1 Module. `P1.get_readings()` returns map
 - `power_consumption_w`
 - `power_production_w`
 
-`P1.get_raw_readings()` returns the full decoded function array. Other indices are intentionally left unmapped until verified. Pass a previously fetched raw array to `get_readings(raw_values)` to parse the same snapshot without another hub request.
+`P1.get_raw_readings()` returns the full decoded function array. The default tariff mapping matches the KlikAanKlikUit app. If your meter reports the tariffs the other way round, use `get_readings(swap_tariffs=True)` or the example's `--swap-tariffs` flag. Pass a previously fetched raw array to `get_readings(raw_values)` to parse it without another hub request. Other indices remain available as raw values.
 
 Run the diagnostic example once or poll every 10 seconds:
 
 ```sh
 python3 example_p1.py
 python3 example_p1.py --watch
-python3 example_p1.py --watch 5
+python3 example_p1.py --watch 5 --swap-tariffs
 ```
 
 ## Alarm module
@@ -67,9 +67,10 @@ The hub creates an `Alarm` device for module type 240 regardless of its name, wi
 | 2 | `arming_sensor_check` | Observed during sensor checking |
 | 3 | `walkout_time` | Observed during walkout time |
 | 4 | `armed` | Observed while the app reported armed |
-| 5 | `alarm_triggered (inferred; not yet observed)` | Assumed, not confirmed |
+| 5 | `arm_error` | Defined in app 5.1.2; not observed live |
+| 6 | `alarm_triggered` | Defined in app 5.1.2; not observed live |
 
-These mappings are preliminary. Unknown codes return `unknown`. The `Alarm` class is read-only: it does not arm, disarm, or otherwise send alarm commands.
+`observed_live` distinguishes live observations from app-defined states. Unknown codes return `unknown`. The `Alarm` class is read-only: it does not arm, disarm, or otherwise send alarm commands.
 
 Run the diagnostic example with the same environment variables. It reads the Alarm Module and discovered ARC accessories; `--watch` polls for changes without sending commands:
 
@@ -80,8 +81,17 @@ python3 example_alarm.py --watch --interval 15
 
 ## Alarm accessories
 
-The gateway inventory exposes ARC accessories as separate records: type 16 (remote), 17 (contact sensor), 18 (motion sensor), and 20 (siren). `Hub` now returns these as read-only `AlarmAccessory` objects. `get_readings()` reports the device type and raw function array only; accessory status and battery fields are not mapped. Older inventory responses may include `smd_info` metadata, which is preserved when present.
+The gateway inventory exposes ARC accessories as separate records. `Hub` returns these as read-only `AlarmAccessory` objects. `get_readings()` preserves the raw function array and adds these app-defined flags:
+
+| Accessory | Decoded fields |
+| --- | --- |
+| Remote (16) | `battery_low` |
+| Contact (17) | `contact_open`, `battery_low`, `connected` |
+| Motion (18) | `motion`, `tamper`, `battery_low`, `connected` |
+| Siren (20) | `tamper`, `battery_low`, `connected` |
+
+Unknown values and non-connectivity flags for offline accessories are reported as `None`. Battery status is not a percentage. Older inventory responses may include `smd_info` metadata, which is preserved when present.
 
 ## Development notes
 
-The library is heavily work in progress. Alarm-module codes 1–4 have been observed in the corresponding app states; code 5 remains a hypothesis. Accessory function arrays and battery fields are still unmapped. Do not rely on raw alarm or accessory values for security-critical decisions.
+Status polling can miss brief events and report delayed offline transitions. Do not rely on alarm or accessory readings for security-critical decisions.
